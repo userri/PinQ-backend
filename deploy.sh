@@ -188,6 +188,16 @@ else
 fi
 echo "✓ .env APP_IMAGE_TAG=${IMAGE_TAG} 기록 (재기동 롤백 방지)"
 
+# ── 미사용 이미지 정리 ───────────────────────────────────────────────────
+# 배포마다 커밋 SHA 태그 이미지(약 680MB)를 받는데 지우는 단계가 없어 101개가 쌓였고,
+# 29G 디스크가 100% 차서 MySQL 쓰기가 멈췄다 (2026-12-05: /var/lib/containerd 20G,
+# 11/29·11/30·12/04·12/05 발행 0, 11/22 이후 백업 실패). 컨테이너가 참조하는 이미지는 prune 대상이 아니므로
+# 새 라이브 슬롯과 방금 정지한 옛 슬롯(롤백용) 이미지는 남는다. 지운 이미지는 Docker Hub 에 있다.
+# best-effort: 정리 실패가 이미 끝난 배포를 실패로 만들면 안 된다.
+echo "▶ 미사용 이미지 정리..."
+docker image prune -af 2>&1 | tail -1 || true
+df -h / | tail -1 || true
+
 echo ""
 echo "✅ 배포 완료: $LIVE → $NEXT (태그: $IMAGE_TAG)"
 echo "   라이브: pinq-app-${NEXT}"
