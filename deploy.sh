@@ -82,6 +82,24 @@ APP_IMAGE_TAG="${IMAGE_TAG}" docker compose pull app-${NEXT}
 echo "▶ redis 컨테이너 확인 및 시동..."
 docker compose up -d --no-deps redis
 
+# ── 기동 중 메모리·CPU 기록 (진단용, 원인이 확인되면 지운다) ─────────────────────
+# 2026-12-05 배포에서 새 슬롯이 89초째 아직 빈 생성 중이라 unhealthy 로 중단됐다(9/16 은 49초).
+# 9/16 과 단계별로 비교하면 같은 코드인데 JPA 초기화 뒤 빈 생성 구간만 9.5초 → 57초였고 나머지
+# 구간은 0.5~2.3배였다. 스왑 입출력(si/so)인지 CPU steal(st, 버스트 크레딧 소진)인지 가리려고
+# 기동부터 스크립트 끝까지 5초 간격 vmstat 을 남겨 종료 시(성공·실패 모두) 출력한다.
+echo "▶ 기동 전 메모리:"
+free -m || true
+VMSTAT_LOG=$(mktemp)
+vmstat -t 5 > "$VMSTAT_LOG" 2>&1 &
+VMSTAT_PID=$!
+dump_vmstat() {
+  kill "$VMSTAT_PID" 2>/dev/null || true
+  echo "▶ 배포 중 vmstat (5초 간격 · si/so=스왑 입출력 KB/s · st=steal %):"
+  cat "$VMSTAT_LOG" 2>/dev/null || true
+  rm -f "$VMSTAT_LOG"
+}
+trap dump_vmstat EXIT
+
 # ── 대기 슬롯 컨테이너 교체 ──────────────────────────────────────────────────
 echo "▶ pinq-app-${NEXT} 시작 (IMAGE_TAG=${IMAGE_TAG})..."
 APP_IMAGE_TAG="${IMAGE_TAG}" docker compose up -d --no-deps app-${NEXT}
