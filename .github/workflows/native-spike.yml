@@ -1,0 +1,101 @@
+# 네이티브 이미지 스파이크 측정 전용 (2026-12). main 에 그대로 합치지 않는다.
+# 같은 러너에서 JVM 경로(test · bootJar)와 네이티브 경로(nativeCompile · nativeTest)의 시간 · 최대 메모리를 잰다.
+# Docker Hub 로그인 · 이미지 push · 배포 · 시크릿 참조 없음. 결과: docs/data/native-spike-2026-12.md
+name: native-spike
+
+on:
+  push:
+    branches: [claude/native-image-spike-f31353]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # GraalVM 25 를 먼저 깔고(GRAALVM_HOME) JDK 17 을 나중에 깐다(JAVA_HOME = Gradle 툴체인 17).
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm-community'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          set-java-home: 'false'
+
+      - uses: actions/setup-java@v4
+        id: setup-java
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Runner info
+        run: |
+          chmod +x gradlew
+          echo "nproc=$(nproc)"; free -m; echo "GRAALVM_HOME=$GRAALVM_HOME JAVA_HOME=$JAVA_HOME"
+          "$GRAALVM_HOME/bin/native-image" --version
+          mkdir -p spike-times
+          # 시스템 전체 사용 메모리 최대치(MB)를 2초 간격으로 기록 — native-image 는 Gradle 데몬의 자식이라 time -v 만으로는 빠질 수 있다
+          ( peak=0; while true; do u=$(free -m | awk '/^Mem:/{print $3}'); [ "$u" -gt "$peak" ] && peak=$u && echo $peak > spike-times/sys-peak-mb; sleep 2; done ) &
+
+      - name: JVM — test
+        run: /usr/bin/time -v -o spike-times/jvm-test.txt ./gradlew --no-daemon test
+
+      - name: JVM — bootJar
+        run: /usr/bin/time -v -o spike-times/jvm-bootJar.txt ./gradlew --no-daemon bootJar -x test
+
+      - name: Native — nativeCompile
+        run: |
+          echo 0 > spike-times/sys-peak-mb
+          /usr/bin/time -v -o spike-times/native-compile.txt ./gradlew --no-daemon nativeCompile -x test 2>&1 | tee spike-times/native-compile.log
+          cp spike-times/sys-peak-mb spike-times/native-compile-sys-peak-mb
+          ls -la build/native/nativeCompile/
+
+      - name: Native — nativeTest
+        continue-on-error: true
+        run: |
+          echo 0 > spike-times/sys-peak-mb
+          /usr/bin/time -v -o spike-times/native-test.txt ./gradlew --no-daemon nativeTest 2>&1 | tee spike-times/native-test.log
+          rc=${PIPESTATUS[0]}
+          cp spike-times/sys-peak-mb spike-times/native-test-sys-peak-mb
+          exit $rc
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.arch }} (${{ matrix.runner }}, cache-hit=${{ steps.setup-java.outputs.cache-hit }})"
+            echo "| step | wall | max RSS (time -v) | 시스템 사용 최대 |"
+            echo "|---|---|---|---|"
+            for s in jvm-test jvm-bootJar native-compile native-test; do
+              f=spike-times/$s.txt; [ -f "$f" ] || continue
+              w=$(grep 'Elapsed (wall clock)' $f | awk '{print $NF}')
+              r=$(grep 'Maximum resident set size' $f | awk '{printf "%d MB", $NF/1024}')
+              p=$(cat spike-times/$s-sys-peak-mb 2>/dev/null || echo -)
+              echo "| $s | $w | $r | ${p} MB |"
+            done
+            echo; echo '```'; grep -aE '^\[[0-9]/8\]|Peak RSS|Finished generating|Produced artifacts|CPU load' spike-times/native-compile.log 2>/dev/null; echo '```'
+            echo '```'; grep -aE 'tests (successful|failed)|FAILED|BUILD (SUCCESSFUL|FAILED)|Error:' spike-times/native-test.log 2>/dev/null | head -20; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.arch }}
+          retention-days: 5
+          path: |
+            build/native/nativeCompile/pinq_backend
+            spike-times/

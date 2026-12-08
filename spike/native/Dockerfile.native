@@ -1,0 +1,7 @@
+# 네이티브 실행 파일 런타임 이미지. 빌더(Oracle Linux 10, glibc 2.39)보다 glibc 가 낮으면 실행되지 않으므로
+# glibc 2.39 인 ubuntu:24.04 를 쓴다(운영 eclipse-temurin:17-jre 와 같은 noble 계열).
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY pinq_backend /app/pinq_backend
+ENTRYPOINT ["/app/pinq_backend"]

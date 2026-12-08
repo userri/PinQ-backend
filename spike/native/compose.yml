@@ -1,0 +1,32 @@
+# 네이티브 이미지 스파이크용 로컬 하네스 — MySQL 8.0 + Redis 7 만 띄운다.
+# 앱(JVM · 네이티브)은 run-app.sh 가 같은 네트워크에 docker run 으로 붙인다.
+# 운영 DB 와 섞이지 않도록 고정 더미 계정만 쓴다(.env 를 읽지 않는다).
+name: pinq-spike
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: spike-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: spike-root
+      MYSQL_DATABASE: pinq_spike
+      MYSQL_USER: spike
+      MYSQL_PASSWORD: spike-pass
+      TZ: Asia/Seoul
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "13306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pspike-root"]
+      interval: 3s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    container_name: spike-redis
+    ports:
+      - "16379:6379"
+
+networks:
+  default:
+    name: pinq-spike
