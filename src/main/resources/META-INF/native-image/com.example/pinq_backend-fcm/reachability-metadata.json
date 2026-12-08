@@ -1,0 +1,458 @@
+{
+  "reflection": [
+    {
+      "type": "com.google.api.client.http.GenericUrl"
+    },
+    {
+      "type": "com.google.api.client.http.HttpHeaders",
+      "fields": [
+        {
+          "name": "accept"
+        },
+        {
+          "name": "acceptEncoding"
+        },
+        {
+          "name": "age"
+        },
+        {
+          "name": "authenticate"
+        },
+        {
+          "name": "authorization"
+        },
+        {
+          "name": "cacheControl"
+        },
+        {
+          "name": "contentEncoding"
+        },
+        {
+          "name": "contentLength"
+        },
+        {
+          "name": "contentMD5"
+        },
+        {
+          "name": "contentRange"
+        },
+        {
+          "name": "contentType"
+        },
+        {
+          "name": "cookie"
+        },
+        {
+          "name": "date"
+        },
+        {
+          "name": "etag"
+        },
+        {
+          "name": "expires"
+        },
+        {
+          "name": "ifMatch"
+        },
+        {
+          "name": "ifModifiedSince"
+        },
+        {
+          "name": "ifNoneMatch"
+        },
+        {
+          "name": "ifRange"
+        },
+        {
+          "name": "ifUnmodifiedSince"
+        },
+        {
+          "name": "lastModified"
+        },
+        {
+          "name": "location"
+        },
+        {
+          "name": "mimeVersion"
+        },
+        {
+          "name": "range"
+        },
+        {
+          "name": "retryAfter"
+        },
+        {
+          "name": "userAgent"
+        },
+        {
+          "name": "warning"
+        }
+      ],
+      "methods": [
+        {
+          "name": "setAccept",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setAcceptEncoding",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setAge",
+          "parameterTypes": [
+            "java.lang.Long"
+          ]
+        },
+        {
+          "name": "setAuthenticate",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setAuthorization",
+          "parameterTypes": [
+            "java.util.List"
+          ]
+        },
+        {
+          "name": "setCacheControl",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setContentEncoding",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setContentLength",
+          "parameterTypes": [
+            "java.lang.Long"
+          ]
+        },
+        {
+          "name": "setContentMD5",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setContentRange",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setContentType",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setCookie",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setDate",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setETag",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setExpires",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setIfMatch",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setIfModifiedSince",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setIfNoneMatch",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setIfRange",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setIfUnmodifiedSince",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setLastModified",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setLocation",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setMimeVersion",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setRange",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setRetryAfter",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        },
+        {
+          "name": "setUserAgent",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.google.api.client.json.GenericJson",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.google.api.client.json.webtoken.JsonWebSignature$Header",
+      "fields": [
+        {
+          "name": "algorithm"
+        },
+        {
+          "name": "critical"
+        },
+        {
+          "name": "jwk"
+        },
+        {
+          "name": "jwkUrl"
+        },
+        {
+          "name": "keyId"
+        },
+        {
+          "name": "x509Certificates"
+        },
+        {
+          "name": "x509Thumbprint"
+        },
+        {
+          "name": "x509Url"
+        }
+      ]
+    },
+    {
+      "type": "com.google.api.client.json.webtoken.JsonWebToken$Header",
+      "fields": [
+        {
+          "name": "contentType"
+        },
+        {
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "type": "com.google.api.client.json.webtoken.JsonWebToken$Payload",
+      "fields": [
+        {
+          "name": "audience"
+        },
+        {
+          "name": "expirationTimeSeconds"
+        },
+        {
+          "name": "issuedAtTimeSeconds"
+        },
+        {
+          "name": "issuer"
+        },
+        {
+          "name": "jwtId"
+        },
+        {
+          "name": "notBeforeTimeSeconds"
+        },
+        {
+          "name": "subject"
+        },
+        {
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "type": "com.google.api.client.util.GenericData",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.google.common.base.Optional"
+    },
+    {
+      "type": "com.google.common.util.concurrent.AbstractFuture",
+      "fields": [
+        {
+          "name": "listeners"
+        },
+        {
+          "name": "value"
+        },
+        {
+          "name": "waiters"
+        }
+      ]
+    },
+    {
+      "type": "com.google.common.util.concurrent.AbstractFuture$Waiter",
+      "fields": [
+        {
+          "name": "next"
+        },
+        {
+          "name": "thread"
+        }
+      ]
+    },
+    {
+      "type": "com.google.firebase.messaging.FirebaseMessaging"
+    },
+    {
+      "type": "com.google.firebase.messaging.Message",
+      "fields": [
+        {
+          "name": "androidConfig"
+        },
+        {
+          "name": "apnsConfig"
+        },
+        {
+          "name": "condition"
+        },
+        {
+          "name": "data"
+        },
+        {
+          "name": "fcmOptions"
+        },
+        {
+          "name": "notification"
+        },
+        {
+          "name": "token"
+        },
+        {
+          "name": "topic"
+        },
+        {
+          "name": "webpushConfig"
+        }
+      ]
+    },
+    {
+      "type": "com.google.firebase.messaging.Notification",
+      "fields": [
+        {
+          "name": "body"
+        },
+        {
+          "name": "image"
+        },
+        {
+          "name": "title"
+        }
+      ]
+    },
+    {
+      "type": "com.google.firebase.messaging.internal.MessagingServiceResponse",
+      "fields": [
+        {
+          "name": "messageId"
+        }
+      ],
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.google.gson.Gson"
+    },
+    {
+      "type": "io.grpc.override.ContextStorageOverride"
+    },
+    {
+      "type": "io.opencensus.impl.trace.TraceComponentImpl"
+    },
+    {
+      "type": "io.opencensus.impllite.trace.TraceComponentImplLite"
+    },
+    {
+      "type": "io.opentelemetry.opencensusshim.OpenTelemetryContextManager"
+    },
+    {
+      "type": "io.opentelemetry.opencensusshim.OpenTelemetryTraceComponentImpl"
+    }
+  ],
+  "resources": [
+    {
+      "glob": "META-INF/services/com.google.auth.http.HttpTransportFactory"
+    },
+    {
+      "glob": "admin_sdk.properties"
+    },
+    {
+      "glob": "com/google/api/client/http/google-http-client.properties"
+    }
+  ]
+}
