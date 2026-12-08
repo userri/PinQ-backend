@@ -116,7 +116,8 @@ def wait_healthy(t0, timeout=180):
 def mem():
     s = sh("docker exec spike-app cat /proc/1/status")
     get = lambda k: int(re.search(rf"{k}:\s+(\d+) kB", s).group(1)) // 1024
-    return {"VmRSS_MB": get("VmRSS"), "VmHWM_MB": get("VmHWM")}
+    # RssAnon: 힙 등 익명 메모리(내보내려면 스왑에 써야 함). RssFile: 실행 파일 · jar 매핑(깨끗하면 버리고 다시 읽을 수 있음)
+    return {"VmRSS_MB": get("VmRSS"), "VmHWM_MB": get("VmHWM"), "RssAnon_MB": get("RssAnon"), "RssFile_MB": get("RssFile")}
 
 
 def started_line():
