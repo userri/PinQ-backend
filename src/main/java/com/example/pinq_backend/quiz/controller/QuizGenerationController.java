@@ -83,6 +83,21 @@ public class QuizGenerationController {
         return ResponseEntity.ok(quizGenerationService.labelAxes(category, days));
     }
 
+    public record SourceComparisonRequest(String title, String link, String description) {}
+
+    /**
+     * 같은 기사를 원문(서버에서 스크래핑)과 네이버 요약으로 각각 생성해 비교한다. DB 무변경.
+     * 생성 2회 + 검증 최대 2회라 수십 초 걸릴 수 있다 — 컨테이너 안에서 localhost:8080 으로 호출할 것.
+     */
+    @PostMapping("/compare-sources")
+    public ResponseEntity<com.example.pinq_backend.quiz.dto.SourceComparisonResponse> compareSources(
+        @RequestParam("category") Category category,
+        @org.springframework.web.bind.annotation.RequestBody SourceComparisonRequest request
+    ) {
+        return ResponseEntity.ok(quizGenerationService.compareContentSources(
+                category, request.title(), request.link(), request.description()));
+    }
+
     /** @param extraVerifyRules (선택) 실험용 추가 검증 기준. 없으면 현행 프로덕션 기준으로 판정 */
     public record VerifyStoredRequest(String extraVerifyRules, String verifyModel) {}
 

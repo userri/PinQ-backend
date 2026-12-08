@@ -604,6 +604,52 @@ public class QuizGenerationService {
     }
 
     /**
+     * 같은 기사를 원문과 네이버 요약으로 각각 생성해 어느 단계까지 가는지 비교한다 (DB 무변경).
+     * 원문은 운영과 같은 스크래퍼로 서버에서 긁는다. 이력은 오늘 기준으로 두 입력에 같게 넣는다.
+     */
+    @Transactional(readOnly = true)
+    public com.example.pinq_backend.quiz.dto.SourceComparisonResponse compareContentSources(
+            Category category, String title, String link, String description) {
+        DedupHistory history = loadDedupHistory(LocalDate.now(clock));
+        List<String> promptHistory = history.promptQuestionsFor(category);
+
+        String scraped = naverArticleScraper.scrape(link).filter(s -> !s.isBlank()).orElse(null);
+        String desc = new NaverNewsItem(null, null, link, description, null).cleanDescription();
+
+        var scrapedArm = scraped == null ? null
+                : runComparisonArm(title, scraped, category, promptHistory, history);
+        var descArm = desc.isBlank() ? null
+                : runComparisonArm(title, desc, category, promptHistory, history);
+        return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse(
+                category.name(), title, scraped == null ? 0 : scraped.length(), desc.length(),
+                scrapedArm, descArm);
+    }
+
+    private com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm runComparisonArm(
+            String title, String content, Category category, List<String> promptHistory,
+            DedupHistory history) {
+        GenerationOutcome outcome = openAIQuizClient.generateQuiz(title, content, category, promptHistory);
+        if (!outcome.isSuccess()) {
+            return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm(
+                    outcome.stage().name(), outcome.reason() == null ? null : outcome.reason().name(),
+                    outcome.detail(), null);
+        }
+        GeneratedQuizDto dto = outcome.quiz();
+        if (!isValidQuiz(dto)) {
+            return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm(
+                    "VALIDATE", "INVALID_SHAPE", null, dto.getQuestion());
+        }
+        Optional<QuizSimilarityChecker.Match> similar =
+                similarityChecker.findMostSimilar(dto.getQuestion(), history.lexicalPool());
+        if (similar.isPresent()) {
+            return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm(
+                    "SIMILARITY", "SIMILAR_TO_HISTORY", similar.get().existingQuestion(), dto.getQuestion());
+        }
+        return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm(
+                "PUBLISHED", null, null, dto.getQuestion());
+    }
+
+    /**
      * 사설·칼럼·기고류 판정 — 제목 코너명 기반 룰베이스 차단.
      *
      * 프롬프트 SKIP 기준("사설·칼럼 등 주관적 분석")이 있지만 LLM이 간헐적으로 놓침

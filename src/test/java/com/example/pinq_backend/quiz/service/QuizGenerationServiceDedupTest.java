@@ -221,6 +221,48 @@ class QuizGenerationServiceDedupTest {
         verify(quizRepository, never()).save(any());
     }
 
+    @Test
+    @DisplayName("원문·요약 비교는 같은 기사를 두 입력으로 각각 생성하고 아무것도 저장하지 않는다")
+    void compareContentSources_runsBothArmsWithoutSaving() throws Exception {
+        when(naverArticleScraper.scrape("https://n.news.naver.com/a"))
+                .thenReturn(Optional.of("긴 원문 본문"));
+        when(openAIQuizClient.generateQuiz(eq("기사A"), eq("긴 원문 본문"),
+                eq(Category.INTEREST_RATE), anyList()))
+                .thenReturn(GenerationOutcome.success(quizDto("콜금리와 기준금리의 차이는?")));
+        when(openAIQuizClient.generateQuiz(eq("기사A"), eq("요약 문장"),
+                eq(Category.INTEREST_RATE), anyList()))
+                .thenReturn(GenerationOutcome.failure(
+                        AttemptStage.GENERATE, AttemptReason.LLM_SKIP, "개념 없음"));
+
+        var result = service.compareContentSources(
+                Category.INTEREST_RATE, "기사A", "https://n.news.naver.com/a", "<b>요약</b> 문장");
+
+        assertThat(result.scrapedLength()).isEqualTo("긴 원문 본문".length());
+        assertThat(result.scraped().stage()).isEqualTo("PUBLISHED");
+        assertThat(result.description().stage()).isEqualTo("GENERATE");
+        assertThat(result.description().reason()).isEqualTo("LLM_SKIP");
+        verify(quizRepository, never()).save(any());
+        verify(trialQuizRepository, never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(attemptRecorder);
+    }
+
+    @Test
+    @DisplayName("원문 스크래핑이 실패하면 원문 쪽은 비우고 요약만 생성한다")
+    void compareContentSources_scrapeFailure_skipsScrapedArm() throws Exception {
+        when(naverArticleScraper.scrape(anyString())).thenReturn(Optional.empty());
+        when(openAIQuizClient.generateQuiz(eq("기사A"), eq("요약"),
+                eq(Category.INTEREST_RATE), anyList()))
+                .thenReturn(GenerationOutcome.success(quizDto("콜금리와 기준금리의 차이는?")));
+
+        var result = service.compareContentSources(
+                Category.INTEREST_RATE, "기사A", "https://n.news.naver.com/a", "요약");
+
+        assertThat(result.scraped()).isNull();
+        assertThat(result.scrapedLength()).isZero();
+        assertThat(result.description().stage()).isEqualTo("PUBLISHED");
+        verify(openAIQuizClient, times(1)).generateQuiz(anyString(), anyString(), any(), anyList());
+    }
+
     private NaverNewsItem newsItem(String title, String url) {
         return new NaverNewsItem(title, url, url, "요약", "Tue, 07 Jul 2026 06:00:00 +0900");
     }
