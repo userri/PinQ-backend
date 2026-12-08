@@ -20,7 +20,7 @@ import com.example.pinq_backend.audit.domain.AttemptReason;
 import com.example.pinq_backend.audit.domain.AttemptStage;
 import com.example.pinq_backend.audit.domain.ContentSource;
 import com.example.pinq_backend.news.client.GenerationOutcome;
-import com.example.pinq_backend.news.client.NaverArticleScraper;
+import com.example.pinq_backend.news.client.PublisherArticleScraper;
 import com.example.pinq_backend.news.client.NaverNewsClient;
 import com.example.pinq_backend.news.client.OpenAIQuizClient;
 import com.example.pinq_backend.news.client.QuizSimilarityChecker;
@@ -60,7 +60,7 @@ class QuizGenerationServiceDedupTest {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Mock private NaverNewsClient naverNewsClient;
-    @Mock private NaverArticleScraper naverArticleScraper;
+    @Mock private PublisherArticleScraper articleScraper;
     @Mock private OpenAIQuizClient openAIQuizClient;
     @Mock private QuizRepository quizRepository;
     @Mock private NewsArticleRepository newsArticleRepository;
@@ -76,7 +76,7 @@ class QuizGenerationServiceDedupTest {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(KST).toInstant(), KST);
         service = new QuizGenerationService(
                 naverNewsClient,
-                naverArticleScraper,
+                articleScraper,
                 openAIQuizClient,
                 quizRepository,
                 newsArticleRepository,
@@ -94,7 +94,8 @@ class QuizGenerationServiceDedupTest {
         when(quizRepository.save(any(Quiz.class))).thenAnswer(inv -> inv.getArgument(0));
         when(newsArticleRepository.findByUrl(anyString())).thenReturn(Optional.empty());
         when(newsArticleRepository.save(any(NewsArticle.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(naverArticleScraper.scrape(anyString())).thenReturn(Optional.of("기사 본문"));
+        when(articleScraper.fetch(anyString()))
+                .thenReturn(new PublisherArticleScraper.ArticleFetch("기사 본문", ContentSource.SCRAPED));
     }
 
     @Test
@@ -224,8 +225,8 @@ class QuizGenerationServiceDedupTest {
     @Test
     @DisplayName("원문·요약 비교는 같은 기사를 두 입력으로 각각 생성하고 아무것도 저장하지 않는다")
     void compareContentSources_runsBothArmsWithoutSaving() throws Exception {
-        when(naverArticleScraper.scrape("https://n.news.naver.com/a"))
-                .thenReturn(Optional.of("긴 원문 본문"));
+        when(articleScraper.fetch("https://news.example.com/a"))
+                .thenReturn(new PublisherArticleScraper.ArticleFetch("긴 원문 본문", ContentSource.SCRAPED));
         when(openAIQuizClient.generateQuiz(eq("기사A"), eq("긴 원문 본문"),
                 eq(Category.INTEREST_RATE), anyList()))
                 .thenReturn(GenerationOutcome.success(quizDto("콜금리와 기준금리의 차이는?")));
@@ -235,7 +236,7 @@ class QuizGenerationServiceDedupTest {
                         AttemptStage.GENERATE, AttemptReason.LLM_SKIP, "개념 없음"));
 
         var result = service.compareContentSources(
-                Category.INTEREST_RATE, "기사A", "https://n.news.naver.com/a", "<b>요약</b> 문장");
+                Category.INTEREST_RATE, "기사A", "https://news.example.com/a", "<b>요약</b> 문장");
 
         assertThat(result.scrapedLength()).isEqualTo("긴 원문 본문".length());
         assertThat(result.scraped().stage()).isEqualTo("PUBLISHED");
@@ -249,7 +250,8 @@ class QuizGenerationServiceDedupTest {
     @Test
     @DisplayName("원문 스크래핑이 실패하면 원문 쪽은 비우고 요약만 생성한다")
     void compareContentSources_scrapeFailure_skipsScrapedArm() throws Exception {
-        when(naverArticleScraper.scrape(anyString())).thenReturn(Optional.empty());
+        when(articleScraper.fetch(anyString()))
+                .thenReturn(new PublisherArticleScraper.ArticleFetch(null, ContentSource.DESC_AI_OPTOUT));
         when(openAIQuizClient.generateQuiz(eq("기사A"), eq("요약"),
                 eq(Category.INTEREST_RATE), anyList()))
                 .thenReturn(GenerationOutcome.success(quizDto("콜금리와 기준금리의 차이는?")));
@@ -404,7 +406,7 @@ class QuizGenerationServiceDedupTest {
         // 종전에는 키워드 수만큼 4회 호출됐다 — 스크래핑·생성 각 1회로 줄어든다
         verify(openAIQuizClient, times(1))
                 .generateQuiz(eq("겹치는기사"), anyString(), eq(Category.INFLATION), anyList());
-        verify(naverArticleScraper, times(1)).scrape(shared.link());
+        verify(articleScraper, times(1)).fetch(shared.link());
     }
 
     @Test
@@ -467,7 +469,8 @@ class QuizGenerationServiceDedupTest {
         when(naverNewsClient.search(eq("기준금리"), anyInt()))
                 .thenReturn(List.of(newsItem("기사A", "https://news.example.com/a")));
         // setUp 의 기본 스텁(본문 성공)을 덮는다 — 스크래핑 실패 경로
-        when(naverArticleScraper.scrape(anyString())).thenReturn(Optional.empty());
+        when(articleScraper.fetch(anyString()))
+                .thenReturn(new PublisherArticleScraper.ArticleFetch(null, ContentSource.DESCRIPTION));
         when(openAIQuizClient.generateQuiz(eq("기사A"), anyString(), eq(Category.INTEREST_RATE), anyList()))
                 .thenReturn(GenerationOutcome.failure(AttemptStage.GENERATE, AttemptReason.LLM_SKIP, null));
 
@@ -478,6 +481,43 @@ class QuizGenerationServiceDedupTest {
                 eq("https://news.example.com/a"),
                 eq(AttemptStage.GENERATE), eq(AttemptReason.LLM_SKIP), isNull(), isNull(),
                 eq(ContentSource.DESCRIPTION));
+    }
+
+    @Test
+    @DisplayName("원문을 가져올 수 있는 후보를 검색 순서보다 먼저 처리한다")
+    void fullTextCandidates_areTriedBeforeDescriptionOnlyCandidates() throws Exception {
+        NaverNewsItem blocked = newsItem("막힌기사", "https://blocked.example.com/a");
+        NaverNewsItem open = newsItem("열린기사", "https://open.example.com/b");
+        when(naverNewsClient.search(eq("기준금리"), anyInt())).thenReturn(List.of(blocked, open));
+        when(articleScraper.isFetchAllowed("https://open.example.com/b")).thenReturn(true);
+        when(articleScraper.isFetchAllowed("https://blocked.example.com/a")).thenReturn(false);
+        when(openAIQuizClient.generateQuiz(eq("열린기사"), anyString(), eq(Category.INTEREST_RATE), anyList()))
+                .thenReturn(GenerationOutcome.success(quizDto("콜금리와 기준금리의 차이는?")));
+
+        service.generateTodayQuizzes();
+
+        verify(openAIQuizClient).generateQuiz(eq("열린기사"), anyString(), eq(Category.INTEREST_RATE), anyList());
+        verify(openAIQuizClient, never())
+                .generateQuiz(eq("막힌기사"), anyString(), eq(Category.INTEREST_RATE), anyList());
+    }
+
+    @Test
+    @DisplayName("robots·AI 거부로 원문을 쓰지 못한 시도는 그 이유가 출처로 기록된다")
+    void optOut_isRecordedAsItsOwnSource() throws Exception {
+        when(naverNewsClient.search(eq("기준금리"), anyInt()))
+                .thenReturn(List.of(newsItem("기사A", "https://news.example.com/a")));
+        when(articleScraper.fetch(anyString()))
+                .thenReturn(new PublisherArticleScraper.ArticleFetch(null, ContentSource.DESC_AI_OPTOUT));
+        when(openAIQuizClient.generateQuiz(eq("기사A"), eq("요약"), eq(Category.INTEREST_RATE), anyList()))
+                .thenReturn(GenerationOutcome.failure(AttemptStage.GENERATE, AttemptReason.LLM_SKIP, null));
+
+        service.generateTodayQuizzes();
+
+        verify(attemptRecorder).record(
+                eq(Category.INTEREST_RATE.name()), anyString(), eq("기준금리"), eq("기사A"),
+                eq("https://news.example.com/a"),
+                eq(AttemptStage.GENERATE), eq(AttemptReason.LLM_SKIP), isNull(), isNull(),
+                eq(ContentSource.DESC_AI_OPTOUT));
     }
 
     @Test

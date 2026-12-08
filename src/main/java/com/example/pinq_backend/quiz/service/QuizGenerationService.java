@@ -8,8 +8,8 @@ import com.example.pinq_backend.audit.domain.AttemptReason;
 import com.example.pinq_backend.audit.domain.AttemptStage;
 import com.example.pinq_backend.audit.domain.ContentSource;
 import com.example.pinq_backend.news.client.GenerationOutcome;
-import com.example.pinq_backend.news.client.NaverArticleScraper;
 import com.example.pinq_backend.news.client.NaverNewsClient;
+import com.example.pinq_backend.news.client.PublisherArticleScraper;
 import com.example.pinq_backend.news.client.OpenAIQuizClient;
 import com.example.pinq_backend.news.client.QuizSimilarityChecker;
 import com.example.pinq_backend.news.dto.GeneratedQuizDto;
@@ -148,7 +148,7 @@ public class QuizGenerationService {
             DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss Z", Locale.ENGLISH);
 
     private final NaverNewsClient naverNewsClient;
-    private final NaverArticleScraper naverArticleScraper;
+    private final PublisherArticleScraper articleScraper;
     private final OpenAIQuizClient openAIQuizClient;
     private final QuizRepository quizRepository;
     private final NewsArticleRepository newsArticleRepository;
@@ -319,12 +319,12 @@ public class QuizGenerationService {
                 continue; // 다음 키워드로
             }
 
-            for (NaverNewsItem item : newsItems) {
+            for (NaverNewsItem item : fullTextFirst(newsItems)) {
                 String title = item.cleanTitle();
                 if (title.isBlank()) continue;
 
                 // 이미 다른 카테고리에서 사용한 기사 건너뜀
-                String url = item.originallink() != null ? item.originallink() : item.link();
+                String url = articleUrl(item);
                 if (usedUrls.contains(url)) {
                     log.info("중복 기사 건너뜀. category={}, url={}", category, url);
                     // 기록은 아래 triedUrls 가드를 통과한 뒤에만 한다 — 키워드 목록이 겹쳐
@@ -349,17 +349,12 @@ public class QuizGenerationService {
                     continue;
                 }
 
-                // 네이버 뉴스 본문 스크래핑 시도 → 실패 시 description(~150자 스니펫)으로 폴백.
-                // 어느 쪽을 썼는지는 이 아래 모든 계측 행에 실린다 — 스크래퍼 로그는 링버퍼
-                // 패턴에 안 걸려 이 비율을 볼 데가 없었다(2026-09-17).
-                Optional<String> scraped = naverArticleScraper.scrape(item.link())
-                        .filter(s -> !s.isBlank());
-                ContentSource contentSource =
-                        scraped.isPresent() ? ContentSource.SCRAPED : ContentSource.DESCRIPTION;
-                String content = scraped.orElseGet(() -> {
-                    log.info("스크래핑 폴백: description 사용. title={}", title);
-                    return item.cleanDescription();
-                });
+                // 언론사 원래 페이지에서 본문을 가져온다 (robots.txt·AI 거부를 지킴) → 못 쓰면
+                // description(~150자 스니펫)으로 생성. 어느 쪽을 왜 썼는지는 이 아래 모든 계측 행에
+                // 실린다 — 스크래퍼 로그는 링버퍼 패턴에 안 걸려 이 비율을 볼 데가 없었다(2026-09-17).
+                PublisherArticleScraper.ArticleFetch fetched = articleScraper.fetch(url);
+                ContentSource contentSource = fetched.source();
+                String content = fetched.hasBody() ? fetched.body() : item.cleanDescription();
 
                 if (content.isBlank()) {
                     attemptRecorder.record(category.name(), runWindow, keyword, title, url,
@@ -561,7 +556,7 @@ public class QuizGenerationService {
 
         int tried = 0;
         for (String keyword : keywords) {
-            for (NaverNewsItem item : naverNewsClient.search(keyword, NEWS_FETCH_COUNT)) {
+            for (NaverNewsItem item : fullTextFirst(naverNewsClient.search(keyword, NEWS_FETCH_COUNT))) {
                 String title = item.cleanTitle();
                 if (title.isBlank()) continue;
                 if (isEditorialTitle(title)) {
@@ -569,9 +564,8 @@ public class QuizGenerationService {
                     continue;
                 }
 
-                String content = naverArticleScraper.scrape(item.link())
-                        .filter(s -> !s.isBlank())
-                        .orElseGet(item::cleanDescription);
+                PublisherArticleScraper.ArticleFetch fetched = articleScraper.fetch(articleUrl(item));
+                String content = fetched.hasBody() ? fetched.body() : item.cleanDescription();
                 if (content.isBlank()) continue;
 
                 tried++;
@@ -591,7 +585,7 @@ public class QuizGenerationService {
                     continue;
                 }
 
-                String url = item.originallink() != null ? item.originallink() : item.link();
+                String url = articleUrl(item);
                 saveTrial(category, true, tried, dto, title, url,
                         genRulesForLog(extraGenRules, genPromptOverride), extraVerifyRules, model);
                 return com.example.pinq_backend.quiz.dto.TrialQuizResponse
@@ -605,7 +599,9 @@ public class QuizGenerationService {
 
     /**
      * 같은 기사를 원문과 네이버 요약으로 각각 생성해 어느 단계까지 가는지 비교한다 (DB 무변경).
-     * 원문은 운영과 같은 스크래퍼로 서버에서 긁는다. 이력은 오늘 기준으로 두 입력에 같게 넣는다.
+     * 원문은 운영과 같은 스크래퍼로 서버에서 가져온다 — {@code link} 에는 언론사 원래 기사 URL
+     * (originallink)을 준다. robots.txt·AI 거부로 받지 못하면 원문 쪽은 비운다.
+     * 이력은 오늘 기준으로 두 입력에 같게 넣는다.
      */
     @Transactional(readOnly = true)
     public com.example.pinq_backend.quiz.dto.SourceComparisonResponse compareContentSources(
@@ -613,7 +609,7 @@ public class QuizGenerationService {
         DedupHistory history = loadDedupHistory(LocalDate.now(clock));
         List<String> promptHistory = history.promptQuestionsFor(category);
 
-        String scraped = naverArticleScraper.scrape(link).filter(s -> !s.isBlank()).orElse(null);
+        String scraped = articleScraper.fetch(link).body();
         String desc = new NaverNewsItem(null, null, link, description, null).cleanDescription();
 
         var scrapedArm = scraped == null ? null
@@ -623,6 +619,31 @@ public class QuizGenerationService {
         return new com.example.pinq_backend.quiz.dto.SourceComparisonResponse(
                 category.name(), title, scraped == null ? 0 : scraped.length(), desc.length(),
                 scrapedArm, descArm);
+    }
+
+    /** 기사를 가리키는 URL — 언론사 원래 주소가 있으면 그것, 없으면 네이버 link. 저장·수집 모두 이 값을 쓴다. */
+    private static String articleUrl(NaverNewsItem item) {
+        return item.originallink() != null && !item.originallink().isBlank()
+                ? item.originallink() : item.link();
+    }
+
+    /**
+     * 원문을 가져올 수 있는 후보(robots 허용, AI 거부 없음)를 앞으로 보낸다. 나머지 순서는 그대로다.
+     *
+     * 종전에는 검색 결과 순서대로 처리해, 원문 후보가 뒤에 있으면 그 앞의 요약 후보에 생성 호출을
+     * 먼저 썼다. 같은 기사 100건 대조 실험에서 원문은 요약보다 발행 가능 문제가 3배였다(12 대 4,
+     * docs/data/content-source-experiment-2026-12-08.md). 판정은 호스트별 robots.txt 캐시만 보며
+     * 기사 페이지는 받지 않는다. 받은 뒤 본문 추출에 실패하거나 AI 금지 고지가 있으면 그 후보는
+     * description 으로 생성되므로, 앞으로 보낸 후보가 모두 원문으로 생성된다는 보장은 없다.
+     */
+    private List<NaverNewsItem> fullTextFirst(List<NaverNewsItem> items) {
+        List<NaverNewsItem> allowed = new ArrayList<>();
+        List<NaverNewsItem> rest = new ArrayList<>();
+        for (NaverNewsItem item : items) {
+            (articleScraper.isFetchAllowed(articleUrl(item)) ? allowed : rest).add(item);
+        }
+        allowed.addAll(rest);
+        return allowed;
     }
 
     private com.example.pinq_backend.quiz.dto.SourceComparisonResponse.Arm runComparisonArm(

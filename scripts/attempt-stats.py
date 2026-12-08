@@ -26,6 +26,9 @@
               스니펫(150자) 폴백. UNKNOWN 은 본문을 확보하기 전 단계(PREFILTER) 행과 컬럼 이전 행 —
               비율(SCRAPED ÷ (SCRAPED+DESCRIPTION))의 분모에서 뺀다. 컬럼 이전 날짜는 전부 UNKNOWN
               이므로 그 날짜의 비율은 "없음"이지 0 이 아니다.
+              2026-12-08 부터 SCRAPED 는 언론사 원래 페이지 본문이고, 스니펫 폴백이 이유별로
+              DESCRIPTION(받기·추출 실패)·DESC_ROBOTS·DESC_AI_OPTOUT 셋으로 나뉜다 — 비율을 낼 때
+              분모에 셋을 모두 넣는다 (docs/decisions/2026-12-08-publisher-article-collection.md).
 
 ⚠️ `articles` 는 옛 파일의 같은 이름 필드와 **세는 법이 다르다**. 옛 파서는 로그의 제목 문자열을
 키로 썼는데 그 뒤에 `stage=`·`reason=` 이 붙어 같은 기사가 단계마다 다른 기사로 세어졌다(그래서

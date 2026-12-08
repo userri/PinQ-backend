@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.example.pinq_backend.article.domain.Category;
 import com.example.pinq_backend.article.repository.NewsArticleRepository;
 import com.example.pinq_backend.audit.QuizGenerationAttemptRecorder;
-import com.example.pinq_backend.news.client.NaverArticleScraper;
+import com.example.pinq_backend.news.client.PublisherArticleScraper;
 import com.example.pinq_backend.news.client.NaverNewsClient;
 import com.example.pinq_backend.news.client.OpenAIQuizClient;
 import com.example.pinq_backend.news.client.QuizSimilarityChecker;
@@ -49,7 +49,7 @@ class AxisLabelDryRunTest {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Mock private NaverNewsClient naverNewsClient;
-    @Mock private NaverArticleScraper naverArticleScraper;
+    @Mock private PublisherArticleScraper articleScraper;
     @Mock private OpenAIQuizClient openAIQuizClient;
     @Mock private QuizRepository quizRepository;
     @Mock private NewsArticleRepository newsArticleRepository;
@@ -63,7 +63,7 @@ class AxisLabelDryRunTest {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(KST).toInstant(), KST);
         service = new QuizGenerationService(
                 naverNewsClient,
-                naverArticleScraper,
+                articleScraper,
                 openAIQuizClient,
                 quizRepository,
                 newsArticleRepository,
