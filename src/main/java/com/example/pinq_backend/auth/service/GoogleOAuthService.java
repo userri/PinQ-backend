@@ -30,6 +30,8 @@ import org.springframework.web.client.RestTemplate;
  */
 @Service
 @Slf4j
+// 네이티브 이미지: RestTemplate 이 역직렬화하는 private 응답 레코드 등록 (config/NativeHintsConfig 참고)
+@org.springframework.aot.hint.annotation.RegisterReflectionForBinding(GoogleOAuthService.GoogleTokenInfo.class)
 public class GoogleOAuthService {
 
     private static final String GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo";
@@ -102,7 +104,8 @@ public class GoogleOAuthService {
 
     public record GoogleUserInfo(String googleId, String nickname) {}
 
-    private record GoogleTokenInfo(
+    // package-private: 클래스 선언부의 @RegisterReflectionForBinding 이 참조한다
+    record GoogleTokenInfo(
             String sub,
             String aud,
             String email,

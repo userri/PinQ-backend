@@ -23,6 +23,8 @@ import org.springframework.web.client.RestTemplate;
  */
 @Service
 @Slf4j
+// 네이티브 이미지: RestTemplate 이 역직렬화하는 private 응답 레코드 등록 (중첩 레코드는 바인딩 등록이 따라 들어간다)
+@org.springframework.aot.hint.annotation.RegisterReflectionForBinding(KakaoOAuthService.KakaoApiResponse.class)
 public class KakaoOAuthService {
 
     private static final String KAKAO_USER_ME_URL = "https://kapi.kakao.com/v2/user/me";
@@ -84,7 +86,8 @@ public class KakaoOAuthService {
 
     public record KakaoUserInfo(String kakaoId, String nickname) {}
 
-    private record KakaoApiResponse(
+    // package-private: 클래스 선언부의 @RegisterReflectionForBinding 이 참조한다
+    record KakaoApiResponse(
             Long id,
             @JsonProperty("kakao_account") KakaoAccount kakaoAccount,
             KakaoProperties properties
