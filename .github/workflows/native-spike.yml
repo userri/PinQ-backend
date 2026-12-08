@@ -7,6 +7,11 @@ on:
   push:
     branches: [claude/native-image-spike-f31353]
   workflow_dispatch:
+    inputs:
+      native_image_options:
+        description: "nativeCompile 에만 넘길 NATIVE_IMAGE_OPTIONS (예: -Os). 비우면 기본"
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -58,11 +63,23 @@ jobs:
         run: /usr/bin/time -v -o spike-times/jvm-bootJar.txt ./gradlew --no-daemon bootJar -x test
 
       - name: Native — nativeCompile
+        env:
+          NATIVE_IMAGE_OPTIONS: ${{ inputs.native_image_options }}
         run: |
+          echo "NATIVE_IMAGE_OPTIONS=[$NATIVE_IMAGE_OPTIONS]"
           echo 0 > spike-times/sys-peak-mb
           /usr/bin/time -v -o spike-times/native-compile.txt ./gradlew --no-daemon nativeCompile -x test 2>&1 | tee spike-times/native-compile.log
           cp spike-times/sys-peak-mb spike-times/native-compile-sys-peak-mb
           ls -la build/native/nativeCompile/
+
+      # 바이너리는 nativeCompile 직후 올린다 — nativeTest(7~9분)를 기다리지 않고 로컬 측정에 쓰려고
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-bin-${{ matrix.arch }}
+          retention-days: 5
+          path: |
+            build/native/nativeCompile/pinq_backend
+            spike-times/
 
       - name: Native — nativeTest
         continue-on-error: true
@@ -94,8 +111,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-${{ matrix.arch }}
+          name: native-times-${{ matrix.arch }}
           retention-days: 5
-          path: |
-            build/native/nativeCompile/pinq_backend
-            spike-times/
+          path: spike-times/

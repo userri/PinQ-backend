@@ -5,7 +5,7 @@
 2. 타임존     : 앱이 방금 쓴 users.created_at 과 KST 현재 시각의 차, 앱 로그 시각의 오프셋
 3. Anthropic  : 시드 퀴즈 하나를 /api/admin/quizzes/{id}/verify — 스텁이 valid=false 를 돌려준다. 파싱이 실패하면 fail-open 으로 true 가 나온다
 4. 네이버 · jsoup · OpenAI : /api/admin/quizzes/test-generate (실제 API, .env 키)
-5. FCM · 스케줄러 : 알림 시각을 다음 30분 슬롯으로, 디바이스 토큰 등록. 슬롯이 지나면 `func.py --after-slot` 로 로그 · 스텁 기록 확인
+5. FCM · 스케줄러 : 알림 시각을 다음 30분 슬롯으로, 디바이스 토큰 등록. 1분 뒤(NOTIFICATION_CRON 매분) `func.py --after-slot` 로 로그 · 스텁 기록 확인
 """
 import datetime as dt, json, re, subprocess, sys, time
 sys.path.insert(0, __import__("os").path.dirname(__file__))
@@ -56,7 +56,8 @@ def main():
         out["4_naver_jsoup_openai"] = {"error": repr(e)}
 
     now = dt.datetime.now(KST)
-    slot = (now + dt.timedelta(minutes=30 - now.minute % 30)).strftime("%H:%M")
+    # 스케줄러는 현재 시각을 30분 단위로 내림한 슬롯을 처리한다 → 현재 슬롯으로 넣으면 다음 매분 실행에서 보낸다
+    slot = now.replace(minute=now.minute - now.minute % 30).strftime("%H:%M")
     _, c1, _ = req("/api/users/me/notification-settings", token, "PUT", {"enabled": True, "time": slot})
     _, c2, _ = req("/api/users/me/device-tokens", token, "POST", {"token": "spike-device-token-0001"})
     out["5_fcm_setup"] = {"slot": slot, "settings": c1, "device_token": c2,

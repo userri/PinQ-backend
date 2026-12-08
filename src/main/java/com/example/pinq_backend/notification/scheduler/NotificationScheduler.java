@@ -26,7 +26,8 @@ public class NotificationScheduler {
     private final NotificationService notificationService;
     private final Clock clock;
 
-    @Scheduled(cron = "0 0,30 * * * *", zone = "Asia/Seoul")
+    // 기본값은 운영 그대로(매시 0·30분). 검증용 컨테이너에서만 NOTIFICATION_CRON="0 * * * * *" 로 매분 돌린다.
+    @Scheduled(cron = "${notification.cron:0 0,30 * * * *}", zone = "Asia/Seoul")
     public void sendDailyQuizReminders() {
         LocalTime slot = currentSlot();
         try {

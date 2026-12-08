@@ -71,6 +71,7 @@ def docker_run(mode, ddl, tz_mode, xmx, func):
         # 스텁 경유 기능 확인: Anthropic · Google OAuth · FCM 은 stub 컨테이너가, 네이버 · OpenAI 는 실제 API 가 받는다
         env.update(load_dotenv_keys())
         env["ANTHROPIC_API_KEY"] = "sk-ant-spike-dummy"
+        env["NOTIFICATION_CRON"] = "0 * * * * *"  # 알림 스케줄러를 매분 0초에 — 30분 슬롯을 기다리지 않는다
         env["FIREBASE_SERVICE_ACCOUNT_BASE64"] = open(os.path.join(OUT, "stub/sa.b64")).read().strip()
         mounts.append(f"-v {OUT}/stub/truststore.jks:/app/truststore.jks:ro")
         jvm_props += ["-Djavax.net.ssl.trustStore=/app/truststore.jks", "-Djavax.net.ssl.trustStorePassword=changeit"]
