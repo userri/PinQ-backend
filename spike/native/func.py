@@ -35,7 +35,7 @@ def main():
     created = mysql(f"SELECT created_at FROM users WHERE id={uid}")
     now_kst = dt.datetime.now(KST).replace(tzinfo=None)
     diff = (now_kst - dt.datetime.fromisoformat(created.split(".")[0])).total_seconds() if created else None
-    offs = re.findall(r"^\d{4}-\d\d-\d\dT[\d:.]+([+-]\d\d:\d\d|Z)", sh("docker logs spike-app 2>&1 | head -5"), re.M)
+    offs = re.findall(r"^\d{4}-\d\d-\d\dT[\d:.]+([+-]\d\d:\d\d|Z)", sh("docker logs spike-app 2>&1"), re.M)
     out["2_timezone"] = {"users.created_at": created, "kst_now": now_kst.isoformat(timespec="seconds"),
                          "diff_s": diff, "log_offset": offs[:1]}
 
@@ -45,7 +45,7 @@ def main():
 
     t0 = time.time()
     try:
-        _, code, p = req("/api/admin/quizzes/test-generate?category=STOCK", token, "POST", {})
+        _, code, p = req("/api/admin/quizzes/test-generate?category=STOCK", token, "POST", {}, timeout=300)
         body = json.loads(p)
         out["4_naver_jsoup_openai"] = {"status": code, "secs": round(time.time() - t0, 1), "success": body.get("success"),
                                        "tried": body.get("candidatesTried"),

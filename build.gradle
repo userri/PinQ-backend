@@ -57,6 +57,9 @@ dependencies {
 		exclude group: 'com.google.cloud', module: 'google-cloud-firestore'
 		exclude group: 'com.google.cloud', module: 'google-cloud-storage'
 	}
+	// FirebaseOptions 가 JacksonFactory 를 직접 쓰는데 이 jar 는 Firestore/Storage 를 통해서만 들어왔다.
+	// 위 제외 뒤 빠지면 Firebase 초기화가 NoClassDefFoundError 로 앱 기동을 막는다(catch Exception 으로 안 잡힘) → 명시한다.
+	implementation 'com.google.http-client:google-http-client-jackson2:1.45.0'
 }
 
 // AOT 는 @Profile · @Conditional 을 빌드 때 평가해 고정한다. 기본 프로필(h2)로 돌리면

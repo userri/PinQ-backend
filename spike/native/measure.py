@@ -124,32 +124,49 @@ def started_line():
     return (float(m.group(1)), float(m.group(2))) if m else (None, None)
 
 
-def req(path, token, method="GET", body=None):
-    h = {"Authorization": f"Bearer {token}", "X-Admin-Secret": ADMIN_SECRET}
+def req(path, token, method="GET", body=None, timeout=30):
+    h = {"X-Admin-Secret": ADMIN_SECRET}
+    if token:  # 잘못된 Bearer 는 JwtAuthFilter 가 401 로 막는다
+        h["Authorization"] = f"Bearer {token}"
     data = None
     if body is not None:
         data = json.dumps(body).encode()
         h["Content-Type"] = "application/json"
     r = urllib.request.Request(BASE + path, data=data, headers=h, method=method)
     t = time.perf_counter()
-    with urllib.request.urlopen(r, timeout=30) as resp:
+    with urllib.request.urlopen(r, timeout=timeout) as resp:
         payload = resp.read()
         code = resp.status
     return time.perf_counter() - t, code, payload
 
 
 def login():
-    """회원가입 → Redis 에 refresh token 직접 저장 → /api/auth/refresh 로 앱이 JWT 를 발급하게 한다(Redis 읽기·삭제·쓰기 + jjwt 서명)."""
-    _, code, p = req("/api/users/register", "x", "POST", {"nickname": "spike" + uuid.uuid4().hex[:6]})
-    uid = json.loads(p)["userId"]
+    """사용자 행을 SQL 로 넣고(/api/users/register 는 인증 대상) → Redis 에 refresh token 직접 저장 →
+    /api/auth/refresh 로 앱이 JWT 를 발급하게 한다(Redis 읽기·삭제·쓰기 + jjwt 서명)."""
+    nick = "spike" + uuid.uuid4().hex[:6]
+    uid = sh("docker exec spike-mysql mysql -uspike -pspike-pass pinq_spike -N -e \""
+             "INSERT INTO users (created_at, updated_at, current_streak, graduated_review_count, max_streak, nickname,"
+             f" notification_enabled) VALUES (NOW(6), NOW(6), 0, 0, 0, '{nick}', 0); SELECT LAST_INSERT_ID();\" 2>/dev/null").strip()
     rt = str(uuid.uuid4())
     sh(f"docker exec spike-redis redis-cli SET refresh:{rt} {uid} EX 600")
-    _, code, p = req("/api/auth/refresh", "x", "POST", {"refreshToken": rt})
+    _, code, p = req("/api/auth/refresh", None, "POST", {"refreshToken": rt})
     tok = json.loads(p)
     return uid, tok["accessToken"]
 
 
+def answer_today(token):
+    """오늘 문항을 모두 푼다 — 통계 · 잔디 · 복습 · 오답노트 API 가 빈 결과가 아니라 실제 행을 읽게 한다(쓰기 경로도 한 번 지난다)."""
+    _, _, p = req("/api/quizzes/today", token)
+    out = []
+    for i, q in enumerate(json.loads(p)):
+        choice = q["choices"][i % 2]["id"]  # 절반은 정답(보기 1), 절반은 오답
+        _, code, _ = req(f"/api/quizzes/{q['id']}/answer", token, "POST", {"choiceId": choice, "elapsedMs": 5000})
+        out.append(code)
+    return out
+
+
 def load(token, n):
+    answer_today(token)
     res = {}
     for ep in READ_ENDPOINTS:
         first, code, _ = req(ep, token)
