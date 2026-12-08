@@ -5,6 +5,16 @@ plugins {
 	// 네이티브 이미지 스파이크(2026-12). Spring Boot 4.0.6 이 지원하는 조합: GraalVM 25 + Native Build Tools 0.11.5.
 	// bootJar 는 영향 없음 — nativeCompile 을 부를 때만 쓰인다. 측정 결과: docs/data/native-spike-2026-12.md
 	id 'org.graalvm.buildtools.native' version '0.11.5'
+	// 네이티브는 런타임 바이트코드 생성이 없어 Hibernate 가 LAZY 연관의 프록시를 못 만든다
+	// ("Generation of HibernateProxy instances at runtime is not allowed", 문제 풀이 API 500).
+	// 빌드 때 엔티티를 강화(lazy 초기화 · dirty tracking)해 엔티티 자신이 프록시 역할을 하게 한다. 버전은 hibernate-core 와 같게.
+	id 'org.hibernate.orm' version '7.2.12.Final'
+}
+
+hibernate {
+	enhancement {
+		// 7.2 기본값: lazy 초기화 · dirty tracking 켜짐, 연관 관리 · 확장 강화 꺼짐
+	}
 }
 
 group = 'com.example'
